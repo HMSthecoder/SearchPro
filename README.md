@@ -10,11 +10,20 @@ An AI-powered research assistant that generates comprehensive reports using a mu
 - 📝 Export reports in Markdown or Plain Text
 - 🔄 Access to previous research history
 
-## Prerequisites
+## Requirements
 
 - Python 3.8+
 - Google API Key with Gemini API access
 - Git
+### Dependencies 
+- streamlit (1.28.0 and above)
+- langchain (0.1.0 and above)
+- langchain-google-genai (1.0.0 and above)
+- langgraph (0.1.0 and above)
+- sqlite3 (optional)
+
+ 👉 Full description of dependencies provided in the requirements.txt file 
+
 
 ## Installation
 
