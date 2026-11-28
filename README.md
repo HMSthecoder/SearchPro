@@ -5,8 +5,9 @@ An AI-powered research assistant that generates comprehensive reports using a mu
 ## Features
 
 - 🔍 Multi-agent research system (Researcher, Analyst, Writer)
+- 🌐 Live DuckDuckGo search results with titles, URLs, and snippets
 - 📊 Real-time progress tracking
-- 💾 Automatic caching of research results
+- 💾 SQLite cache keyed by normalized topic hash; repeated topics return without an LLM call
 - 📝 Export reports in Markdown or Plain Text
 - 🔄 Access to previous research history
 

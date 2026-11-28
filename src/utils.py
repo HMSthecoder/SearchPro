@@ -1,3 +1,4 @@
+import os
 import re
 from typing import Dict, Any
 import streamlit as st
@@ -29,7 +30,15 @@ def process_research_callback(state: Dict[str, Any], spinners: Dict[str, Any]) -
     if current_agent == "researcher":
         with spinners["research"]:
             st.info("🔍 Research Specialist is gathering information...")
-            if state.get("findings", {}).get("research"):
+            messages = state.get("messages", [])
+            last_message = messages[-1] if messages else None
+            error_text = getattr(last_message, "content", "")
+            if isinstance(error_text, str) and error_text.startswith("Research agent error:"):
+                api_key = os.getenv("GOOGLE_API_KEY", "")
+                if api_key:
+                    error_text = error_text.replace(api_key, "[redacted]")
+                st.error(error_text)
+            elif state.get("findings", {}).get("research"):
                 st.success("✅ Research phase completed")
     
     elif current_agent == "analyst":

@@ -42,3 +42,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+#developer guide
+DEVELOPER_GUIDE.md
