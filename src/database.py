@@ -50,6 +50,10 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_topic_hash
                 ON research_cache(topic_hash)
             """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_research_cache_created_at
+                ON research_cache(created_at)
+            """)
             conn.commit()
 
     @staticmethod

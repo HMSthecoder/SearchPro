@@ -11,14 +11,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from agents import (
     APITokenLimitError,
+    create_analyst_agent,
     create_research_agent,
     create_writer_agent,
     run_research_team,
 )
 from search_utils import search_duckduckgo
+from search_utils import append_sources_section
 
 
 class DuckDuckGoSearchTests(unittest.TestCase):
+    def test_sources_section_is_numbered_deduplicated_and_last(self):
+        report = append_sources_section(
+            "Research report",
+            [
+                {"title": "One", "url": "https://example.com/one"},
+                {"title": "One duplicate", "url": "https://example.com/one"},
+                {"title": "Two", "url": "https://example.com/two"},
+            ],
+        )
+
+        self.assertIn("## Sources", report)
+        self.assertIn("[1] One - https://example.com/one", report)
+        self.assertIn("[2] Two - https://example.com/two", report)
+        self.assertEqual(report.count("https://example.com/one"), 1)
+        self.assertTrue(report.endswith("[2] Two - https://example.com/two"))
+
+    def test_report_has_no_sources_section_when_search_has_no_results(self):
+        report = append_sources_section("Research report", [])
+
+        self.assertEqual(report, "Research report")
+
     @patch("search_utils.DDGS")
     def test_returns_up_to_five_results_with_required_fields(self, ddgs_class):
         ddgs_client = Mock()
@@ -103,15 +126,70 @@ class DuckDuckGoSearchTests(unittest.TestCase):
             "research_topic": "research topic",
             "next": "writer",
             "current_agent": "analyst",
-            "findings": {},
+            "findings": {
+                "research": {
+                    "search_results": [
+                        {
+                            "title": "Source One",
+                            "url": "https://example.com/one",
+                            "snippet": "First source text.",
+                        }
+                    ]
+                }
+            },
             "final_report": "",
         }
 
         result = writer(state)
 
-        self.assertEqual(result["final_report"], "Research report")
+        self.assertTrue(result["final_report"].startswith("Research report"))
+        self.assertIn("## Sources", result["final_report"])
+        self.assertTrue(result["final_report"].endswith(
+            "[1] Source One - https://example.com/one"
+        ))
+        self.assertIn("bracketed source", captured_prompts[0])
+        self.assertIn("Base factual claims only on the supplied retrieved search evidence", captured_prompts[0])
+        self.assertIn("not\n           on training data", captured_prompts[0])
+        self.assertIn("1. Source One\nURL: https://example.com/one", captured_prompts[0])
+        self.assertIn("Snippet: First source text.", captured_prompts[0])
         self.assertIn(r"\begin{aligned}", captured_prompts[0])
         self.assertIn(r"\end{aligned}", captured_prompts[0])
+
+    def test_analyst_prompt_uses_numbered_retrieved_evidence(self):
+        captured_prompts = []
+
+        def capture_prompt(prompt):
+            captured_prompts.append(prompt.to_string())
+            return AIMessage(content="Evidence-based analysis")
+
+        analyst = create_analyst_agent(RunnableLambda(capture_prompt))
+        state = {
+            "messages": [HumanMessage(content="Research findings")],
+            "research_topic": "research topic",
+            "next": "analyst",
+            "current_agent": "researcher",
+            "findings": {
+                "research": {
+                    "search_results": [
+                        {
+                            "title": "Source One",
+                            "url": "https://example.com/one",
+                            "snippet": "First source text.",
+                        }
+                    ]
+                }
+            },
+            "final_report": "",
+        }
+
+        result = analyst(state)
+
+        self.assertEqual(result["findings"]["analysis"]["analysis_summary"], "Evidence-based analysis")
+        self.assertIn("not on training data", captured_prompts[0])
+        self.assertIn(
+            "1. Source One\nURL: https://example.com/one\nSnippet: First source text.",
+            captured_prompts[0],
+        )
 
     def test_writer_errors_are_raised_instead_of_returned_as_reports(self):
         def raise_prompt_error(_prompt):

@@ -17,14 +17,18 @@ def show_documentation():
             * 🔍 Research Phase
             * 📊 Analysis Phase
             * 📝 Writing Phase
+
+    3. **Extracting PDF Text**
+        - Upload a PDF in the Research tab
+        - View or download the extracted text from all pages
     
-    3. **Viewing Results**
+    4. **Viewing Results**
         - The final report will appear below the research area
         - Download options:
             * Markdown format (.md)
             * Plain text format (.txt)
     
-    4. **Managing Reports**
+    5. **Managing Reports**
         - Access previous reports from the sidebar
         - Clear output using the "Clear Previous Output" button
         - Each report is automatically saved for future reference
@@ -48,6 +52,10 @@ def show_documentation():
     - **Progress Tracking**
         * Real-time progress indicators
         * Phase completion notifications
+
+    - **PDF Text Extraction**
+        * Extract text across all pages of uploaded PDFs
+        * View or download the extracted text
     """)
     
     st.header("Troubleshooting")

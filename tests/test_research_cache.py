@@ -64,6 +64,25 @@ class ResearchCacheTests(unittest.TestCase):
         self.assertEqual(row[0], Database._hash_topic("new topic"))
         self.assertTrue(row[1])
 
+    def test_history_query_uses_created_at_index(self):
+        with self.database._connection() as connection:
+            plan = connection.execute(
+                """
+                EXPLAIN QUERY PLAN
+                SELECT topic, report, created_at
+                FROM research_cache
+                WHERE LTRIM(report) NOT LIKE 'Error generating report:%'
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (10,),
+            ).fetchall()
+
+        self.assertTrue(
+            any("idx_research_cache_created_at" in row[3] for row in plan),
+            plan,
+        )
+
     def test_cached_error_report_is_removed_and_retried(self):
         error_report = "Error generating report: writer prompt failed"
         self.database.cache_research("failed topic", error_report)

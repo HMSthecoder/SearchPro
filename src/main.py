@@ -3,10 +3,12 @@ import os
 import time
 from threading import Event, Lock, Thread
 from dotenv import load_dotenv
+from pypdf.errors import PyPdfError
 from agents import APITokenLimitError, run_research_team
 from database import Database
 from documentation import show_documentation
 from utils import format_to_plaintext
+from pdf_utils import extract_pdf_text
 from styles import PAGE_CONFIG, apply_custom_styling, create_footer
 from research_service import get_or_run_research, is_error_report
 
@@ -107,6 +109,24 @@ with tab1:
     # Main research interface
     st.title("🤖 SearchPro Research Agent")
     st.write("Enter a research topic and let the AI research team generate a detailed report for you.")
+
+    uploaded_pdf = st.file_uploader("Upload a PDF to extract its text", type=["pdf"])
+    if uploaded_pdf is not None:
+        try:
+            extracted_pdf_text = extract_pdf_text(uploaded_pdf.getvalue())
+        except PyPdfError as error:
+            st.error(f"Could not extract text from the uploaded PDF: {error}")
+        else:
+            if extracted_pdf_text:
+                st.text_area("Extracted PDF text", extracted_pdf_text, height=300)
+                st.download_button(
+                    "Download extracted text",
+                    data=extracted_pdf_text,
+                    file_name=f"{os.path.splitext(uploaded_pdf.name)[0]}.txt",
+                    mime="text/plain",
+                )
+            else:
+                st.warning("No extractable text was found in this PDF. Scanned pages may require OCR.")
 
     topic = st.text_input("Enter research topic", "")
     active_job = st.session_state.get("research_job")
