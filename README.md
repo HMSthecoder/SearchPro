@@ -5,7 +5,7 @@ An AI-powered research assistant that generates comprehensive reports using a mu
 ## Features
 
 - 🔍 Multi-agent research system (Researcher, Analyst, Writer)
-- 🌐 Live DuckDuckGo search results with titles, URLs, and snippets
+- 🌐 SearXNG search results enriched with extracted Markdown page content
 - 📊 Real-time progress tracking
 - 💾 SQLite cache keyed by normalized topic hash; repeated topics return without an LLM call
 - 📝 Export reports in Markdown or Plain Text
@@ -41,7 +41,15 @@ cd searchpro
 pip install -r requirements.txt
 ```
 
-3. Run the application:
+3. Start the SearXNG Docker container with JSON output enabled (see the
+   `searxng-service` configuration), and set `SEARXNG_URL` if it is not
+   available at `http://localhost:8080`. In PowerShell, for example:
+
+   ```powershell
+   $env:SEARXNG_URL = "http://localhost:8080"
+   ```
+
+4. Run the application:
 ```bash
 streamlit run main.py
 ```

@@ -1,18 +1,39 @@
+import os
 import re
 from typing import Dict, List
 
-from duckduckgo_search import DDGS
+import requests
+import trafilatura
 
 
-def search_duckduckgo(topic: str) -> List[Dict[str, str]]:
-    results = DDGS(timeout=10).text(topic, backend="duckduckgo", max_results=5)
+def search_searxng(topic: str) -> List[Dict[str, str]]:
+    searxng_url = os.getenv("SEARXNG_URL", "http://localhost:8080").rstrip("/")
+    response = requests.get(
+        f"{searxng_url}/search",
+        params={"q": topic, "format": "json"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    results = response.json().get("results", [])
 
     formatted_results = []
     for result in results[:5]:
         title = result.get("title", "").strip()
-        url = result.get("href", "").strip()
-        snippet = result.get("body", "").strip()
-        if title and url and snippet:
+        url = result.get("url", "").strip()
+        snippet = result.get("content", "").strip()
+        if not title or not url:
+            continue
+
+        downloaded = trafilatura.fetch_url(url)
+        if downloaded:
+            extracted = trafilatura.extract(
+                downloaded,
+                output_format="markdown",
+            )
+            if extracted:
+                snippet = extracted.strip()
+
+        if snippet:
             formatted_results.append({
                 "title": title,
                 "url": url,

@@ -10,7 +10,7 @@ from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
 from langgraph.checkpoint.memory import MemorySaver
 import functools
-from search_utils import append_sources_section, search_duckduckgo
+from search_utils import append_sources_section, search_searxng
 
 
 class APITokenLimitError(RuntimeError):
@@ -86,7 +86,7 @@ def create_research_agent(llm: ChatGoogleGenerativeAI) -> callable:
         MessagesPlaceholder(variable_name="messages"),
         ("human", """Research Topic: {research_topic}
 
-Live DuckDuckGo search results:
+Live SearXNG search results:
 {search_results}""")
     ])
    
@@ -95,13 +95,13 @@ Live DuckDuckGo search results:
     def research_agent(state: AgentState) -> AgentState:
         """Execute research analysis"""
         try:
-            search_results = search_duckduckgo(state["research_topic"])
+            search_results = search_searxng(state["research_topic"])
             search_results_text = "\n\n".join(
                 f"{index}. {result['title']}\n"
                 f"URL: {result['url']}\n"
-                f"Snippet: {result['snippet']}"
+                f"Page content: {result['snippet']}"
                 for index, result in enumerate(search_results, start=1)
-            ) or "No DuckDuckGo results were found."
+            ) or "No SearXNG results were found."
 
             response = research_chain.invoke({
                 "messages": state["messages"],
@@ -175,7 +175,7 @@ Numbered retrieved search evidence:
                 "search_results": "\n\n".join(
                     f"{index}. {result.get('title', 'Untitled')}\n"
                     f"URL: {result.get('url', '')}\n"
-                    f"Snippet: {result.get('snippet', '')}"
+                    f"Page content: {result.get('snippet', '')}"
                     for index, result in enumerate(
                         state.get("findings", {}).get("research", {}).get("search_results", []),
                         start=1,
@@ -258,7 +258,7 @@ Numbered retrieved search evidence:
                 "search_results": "\n\n".join(
                     f"{index}. {result.get('title', 'Untitled')}\n"
                     f"URL: {result.get('url', '')}\n"
-                    f"Snippet: {result.get('snippet', '')}"
+                    f"Page content: {result.get('snippet', '')}"
                     for index, result in enumerate(
                         state.get("findings", {}).get("research", {}).get("search_results", []),
                         start=1,

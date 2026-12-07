@@ -1,3 +1,4 @@
+import os
 import sys
 from threading import Event
 import unittest
@@ -16,11 +17,10 @@ from agents import (
     create_writer_agent,
     run_research_team,
 )
-from search_utils import search_duckduckgo
-from search_utils import append_sources_section
+from search_utils import append_sources_section, search_searxng
 
 
-class DuckDuckGoSearchTests(unittest.TestCase):
+class SearXNGSearchTests(unittest.TestCase):
     def test_sources_section_is_numbered_deduplicated_and_last(self):
         report = append_sources_section(
             "Research report",
@@ -42,34 +42,86 @@ class DuckDuckGoSearchTests(unittest.TestCase):
 
         self.assertEqual(report, "Research report")
 
-    @patch("search_utils.DDGS")
-    def test_returns_up_to_five_results_with_required_fields(self, ddgs_class):
-        ddgs_client = Mock()
-        ddgs_class.return_value = ddgs_client
-        ddgs_client.text.return_value = [
-            {
-                "title": f"Title {index}",
-                "href": f"https://example.com/{index}",
-                "body": f"Snippet {index}",
-            }
-            for index in range(7)
-        ]
+    @patch("search_utils.requests.get")
+    @patch("search_utils.trafilatura.fetch_url", return_value=None)
+    @patch("search_utils.trafilatura.extract")
+    def test_returns_up_to_five_results_with_required_fields(
+        self, extract, fetch_url, get
+    ):
+        response = Mock()
+        get.return_value = response
+        response.json.return_value = {
+            "results": [
+                {
+                    "title": f"Title {index}",
+                    "url": f"https://example.com/{index}",
+                    "content": f"Snippet {index}",
+                }
+                for index in range(7)
+            ]
+        }
 
-        results = search_duckduckgo("research topic")
+        results = search_searxng("research topic")
 
-        ddgs_class.assert_called_once_with(timeout=10)
-        ddgs_client.text.assert_called_once_with(
-            "research topic",
-            backend="duckduckgo",
-            max_results=5,
+        get.assert_called_once_with(
+            "http://localhost:8080/search",
+            params={"q": "research topic", "format": "json"},
+            timeout=10,
         )
+        response.raise_for_status.assert_called_once_with()
         self.assertEqual(len(results), 5)
         self.assertEqual(
             set(results[0]),
             {"title", "url", "snippet"},
         )
+        self.assertEqual(results[0]["snippet"], "Snippet 0")
+        self.assertEqual(fetch_url.call_count, 5)
+        extract.assert_not_called()
 
-    @patch("agents.search_duckduckgo")
+    @patch("search_utils.trafilatura.extract", return_value="# Extracted heading\n\nArticle text")
+    @patch("search_utils.trafilatura.fetch_url", return_value="<html>page</html>")
+    @patch("search_utils.requests.get")
+    def test_uses_extracted_markdown_as_page_content(self, get, fetch_url, extract):
+        response = Mock()
+        response.json.return_value = {
+            "results": [
+                {
+                    "title": "Article",
+                    "url": "https://example.com/article",
+                    "content": "Search result fallback",
+                }
+            ]
+        }
+        get.return_value = response
+
+        results = search_searxng("research topic")
+
+        fetch_url.assert_called_once_with("https://example.com/article")
+        extract.assert_called_once_with(
+            "<html>page</html>",
+            output_format="markdown",
+        )
+        self.assertEqual(
+            results[0]["snippet"],
+            "# Extracted heading\n\nArticle text",
+        )
+
+    @patch.dict(os.environ, {"SEARXNG_URL": "http://search.example.test/"})
+    @patch("search_utils.requests.get")
+    def test_uses_configured_searxng_base_url(self, get):
+        response = Mock()
+        response.json.return_value = {"results": []}
+        get.return_value = response
+
+        self.assertEqual(search_searxng("research topic"), [])
+
+        get.assert_called_once_with(
+            "http://search.example.test/search",
+            params={"q": "research topic", "format": "json"},
+            timeout=10,
+        )
+
+    @patch("agents.search_searxng")
     def test_researcher_prompt_contains_numbered_sources(self, search):
         sources = [
             {
@@ -104,11 +156,11 @@ class DuckDuckGoSearchTests(unittest.TestCase):
 
         search.assert_called_once_with("research topic")
         self.assertIn(
-            "1. Source One\nURL: https://example.com/one\nSnippet: First source text.",
+            "1. Source One\nURL: https://example.com/one\nPage content: First source text.",
             captured_prompts[0],
         )
         self.assertIn(
-            "2. Source Two\nURL: https://example.com/two\nSnippet: Second source text.",
+            "2. Source Two\nURL: https://example.com/two\nPage content: Second source text.",
             captured_prompts[0],
         )
         self.assertEqual(result["findings"]["research"]["search_results"], sources)
@@ -151,7 +203,7 @@ class DuckDuckGoSearchTests(unittest.TestCase):
         self.assertIn("Base factual claims only on the supplied retrieved search evidence", captured_prompts[0])
         self.assertIn("not\n           on training data", captured_prompts[0])
         self.assertIn("1. Source One\nURL: https://example.com/one", captured_prompts[0])
-        self.assertIn("Snippet: First source text.", captured_prompts[0])
+        self.assertIn("Page content: First source text.", captured_prompts[0])
         self.assertIn(r"\begin{aligned}", captured_prompts[0])
         self.assertIn(r"\end{aligned}", captured_prompts[0])
 
@@ -187,7 +239,7 @@ class DuckDuckGoSearchTests(unittest.TestCase):
         self.assertEqual(result["findings"]["analysis"]["analysis_summary"], "Evidence-based analysis")
         self.assertIn("not on training data", captured_prompts[0])
         self.assertIn(
-            "1. Source One\nURL: https://example.com/one\nSnippet: First source text.",
+            "1. Source One\nURL: https://example.com/one\nPage content: First source text.",
             captured_prompts[0],
         )
 
@@ -208,7 +260,7 @@ class DuckDuckGoSearchTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Writer agent error: prompt failure"):
             writer(state)
 
-    @patch("agents.search_duckduckgo", return_value=[])
+    @patch("agents.search_searxng", return_value=[])
     def test_quota_error_is_propagated_to_stop_the_workflow(self, _search):
         class QuotaError(Exception):
             code = 429
